@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAHA Dashboard — WhatsApp HTTP API</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #243045;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --primary-soft: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --blue: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Top Navbar */
+    .topbar {
+      height: 60px;
+      background: rgba(17, 24, 39, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      display: grid; place-items: center; font-weight: 900; color: #052e16; font-size: 17px;
+      box-shadow: 0 0 18px rgba(16,185,129,0.35);
+    }
+    .brand-title { font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid transparent;
+    }
+    .pill-green { background: var(--primary-soft); color: #34d399; border-color: rgba(16,185,129,0.3); }
+    .pill-amber { background: var(--amber-soft); color: #fbbf24; border-color: rgba(245,158,11,0.3); }
+    .pill-blue  { background: var(--blue-soft);  color: #38bdf8; border-color: rgba(56,189,248,0.3); }
+    .pill-red   { background: var(--red-soft);   color: #f87171; border-color: rgba(239,68,68,0.3); }
+    .pill-muted { background: rgba(148,163,184,0.12); color: #cbd5e1; border-color: rgba(148,163,184,0.22); }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .dot-pulse { animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
+
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .api-key-box {
+      display: flex; align-items: center; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; gap: 6px;
+    }
+    .api-key-box input {
+      background: transparent; border: none; color: var(--text); font-size: 12px;
+      width: 140px; outline: none; font-family: var(--mono);
+    }
+
+    /* Layout */
+    .layout { display: flex; flex: 1; min-height: calc(100vh - 60px); }
+    .sidebar {
+      width: 230px; background: var(--surface); border-right: 1px solid var(--border);
+      padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+    }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 10px 12px; border-radius: 9px; border: none; background: transparent;
+      color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left;
+      transition: all 0.15s;
+    }
+    .nav-btn:hover { background: var(--surface-2); color: var(--text); }
+    .nav-btn.active { background: var(--primary-soft); color: #34d399; }
+    .nav-sep { height: 1px; background: var(--border); margin: 12px 6px; }
+    .server-box {
+      margin-top: auto; padding: 12px; border-radius: 10px; background: var(--bg);
+      border: 1px solid var(--border); font-size: 12px; color: var(--muted); line-height: 1.7;
+    }
+    .server-box strong { color: var(--text); }
+
+    .main { flex: 1; padding: 24px 28px; overflow-y: auto; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .page-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 20px; flex-wrap: wrap; gap: 12px;
+    }
+    .page-title { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+    .page-desc { font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: 0.15s; text-decoration: none;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn-primary { background: var(--primary); color: #052e16; border-color: var(--primary); font-weight: 700; }
+    .btn-primary:hover { background: var(--primary-hover); color: #fff; }
+    .btn-danger { background: var(--red-soft); color: #f87171; border-color: rgba(239,68,68,0.35); }
+    .btn-amber { background: var(--amber-soft); color: #fbbf24; border-color: rgba(245,158,11,0.35); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+
+    /* KPI Cards */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-val { font-size: 28px; font-weight: 800; margin-top: 6px; }
+
+    /* Card & Table */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; margin-bottom: 18px;
+    }
+    .card-header {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .card-title { font-size: 14px; font-weight: 700; }
+    .card-body { padding: 18px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th {
+      text-align: left; padding: 11px 16px; font-size: 11.5px; text-transform: uppercase;
+      letter-spacing: 0.5px; color: var(--muted); background: rgba(11,17,32,0.5);
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 13px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(30,41,59,0.45); }
+    .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    /* Forms */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .input, select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); padding: 9px 12px; font-size: 13.5px; outline: none; font-family: inherit;
+    }
+    textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; min-height: 80px; }
+    .input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+
+    .checkbox-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-check {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+      background: var(--bg); border: 1px solid var(--border); padding: 5px 10px;
+      border-radius: 7px; cursor: pointer; user-select: none;
+    }
+
+    /* Code / Event Stream */
+    pre.code {
+      background: #070b14; border: 1px solid var(--border); border-radius: 9px;
+      padding: 14px; font-family: var(--mono); font-size: 12px; color: #a7f3d0;
+      overflow-x: auto; max-height: 360px; white-space: pre-wrap; word-break: break-word;
+    }
+    .event-list { display: flex; flex-direction: column; gap: 8px; max-height: 540px; overflow-y: auto; }
+    .event-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 14px;
+    }
+    .event-head { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 10px; }
+    .event-body { margin-top: 10px; display: none; }
+    .event-item.open .event-body { display: block; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .modal-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-body { padding: 20px; }
+    .modal-foot {
+      padding: 14px 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 10px;
+    }
+
+    /* QR Box */
+    .qr-stage {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; background: #fff; border-radius: 12px; width: 290px; height: 290px; margin: 0 auto 14px;
+    }
+    .qr-stage img { width: 256px; height: 256px; image-rendering: pixelated; }
+    .pair-code {
+      font-family: var(--mono); font-size: 32px; font-weight: 900; letter-spacing: 5px;
+      color: var(--primary); background: var(--bg); border: 1px dashed var(--primary);
+      padding: 14px 24px; border-radius: 10px; text-align: center; margin-top: 14px;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn {
+      padding: 7px 14px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary-soft); color: #34d399; border-color: rgba(16,185,129,0.3); }
+
+    /* Toast */
+    .toast-wrap { position: fixed; bottom: 20px; right: 20px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+    .toast {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45); border-left: 4px solid var(--primary);
+    }
+    .toast.err { border-left-color: var(--red); }
+
+    .webhook-row {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13.5px; }
+    .mono { font-family: var(--mono); font-size: 12.5px; }
+
+    @media (max-width: 860px) {
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 10px; }
+      .server-box, .nav-sep { display: none; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">W</div>
+      <div>
+        <div class="brand-title">WAHA Dashboard</div>
+        <div class="brand-sub">WhatsApp HTTP API &middot; Go GOWS Engine</div>
+      </div>
+      <span class="pill pill-green" id="engineBadge">GOWS / PLUS</span>
+    </div>
+    <div class="top-actions">
+      <span class="pill pill-muted" id="wsBadge"><span class="dot"></span> WS Connecting</span>
+      <div class="api-key-box" title="Saved locally in browser for X-Api-Key header">
+        <span style="font-size:11px;color:var(--muted)">API Key</span>
+        <input id="apiKeyInput" type="password" placeholder="Optional X-Api-Key" />
+        <button class="btn btn-sm" onclick="saveApiKey()">Save</button>
+      </div>
+      <a class="btn btn-sm" href="/" target="_blank">Swagger Docs &nearr;</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="nav-btn active" data-page="sessions" onclick="switchPage('sessions', this)">&#9889; Sessions</button>
+      <button class="nav-btn" data-page="tester" onclick="switchPage('tester', this)">&#9993; Message Tester</button>
+      <button class="nav-btn" data-page="events" onclick="switchPage('events', this)">&#128225; Event Monitor</button>
+      <button class="nav-btn" data-page="webhooks" onclick="switchPage('webhooks', this)">&#128279; Webhook Logs</button>
+      <button class="nav-btn" data-page="explorer" onclick="switchPage('explorer', this)">&#128172; Chats &amp; Groups</button>
+      <div class="nav-sep"></div>
+      <div class="server-box" id="serverInfoBox">
+        <div>Version: <strong id="srvVersion">-</strong></div>
+        <div>Engine: <strong id="srvEngine">GOWS</strong></div>
+        <div>Uptime: <strong id="srvUptime">-</strong></div>
+        <div>Worker: <strong id="srvWorker">-</strong></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- ==================== SESSIONS PAGE ==================== -->
+      <section class="page active" id="page-sessions">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Sessions</div>
+            <div class="page-desc">Manage multi-device WhatsApp sessions, scan QR codes, and configure per-session webhooks.</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" onclick="loadSessions()">&#8635; Refresh</button>
+            <button class="btn btn-primary" onclick="openSessionModal()">+ Start New Session</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">Total Sessions</div><div class="kpi-val" id="kpiTotal">0</div></div>
+          <div class="kpi"><div class="kpi-label">Working</div><div class="kpi-val" style="color:#34d399" id="kpiWorking">0</div></div>
+          <div class="kpi"><div class="kpi-label">Waiting QR Scan</div><div class="kpi-val" style="color:#fbbf24" id="kpiQR">0</div></div>
+          <div class="kpi"><div class="kpi-label">Stopped / Failed</div><div class="kpi-val" style="color:#94a3b8" id="kpiStopped">0</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Active &amp; Saved Sessions</div>
+            <span class="mono" style="color:var(--muted)" id="sessionSyncNote">Auto-sync via WebSocket</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Status</th>
+                  <th>Account (Me)</th>
+                  <th>Webhooks</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sessionsTableBody">
+                <tr><td colspan="5" class="empty">Loading sessions...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== MESSAGE TESTER PAGE ==================== -->
+      <section class="page" id="page-tester">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Message &amp; API Tester</div>
+            <div class="page-desc">Send test messages directly via WAHA REST endpoints and copy ready-to-use cURL commands.</div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Request Builder</div></div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Session</label>
+                <select id="testSession" class="input" onchange="updateCurlPreview()"></select>
+              </div>
+              <div class="form-group">
+                <label>Action / Endpoint</label>
+                <select id="testAction" class="input" onchange="renderTesterFields()">
+                  <option value="sendText">POST /api/sendText — Send Text Message</option>
+                  <option value="sendImage">POST /api/sendImage — Send Image (URL)</option>
+                  <option value="sendFile">POST /api/sendFile — Send Document / File (URL)</option>
+                  <option value="sendVideo">POST /api/sendVideo — Send Video (URL)</option>
+                  <option value="sendLocation">POST /api/sendLocation — Send Location</option>
+                  <option value="sendPoll">POST /api/sendPoll — Send Poll</option>
+                  <option value="checkExists">GET /api/contacts/check-exists — Check Number</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Chat ID / Phone Number (e.g. 6281234567890@c.us or 6281234567890)</label>
+                <input id="testChatId" class="input mono" placeholder="6281234567890@c.us" oninput="updateCurlPreview()" />
+              </div>
+              <div id="testerDynamicFields"></div>
+              <button class="btn btn-primary" style="width:100%" onclick="executeTester()">&#9654; Send Request</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">cURL &amp; Response</div>
+              <button class="btn btn-sm" onclick="copyCurl()">Copy cURL</button>
+            </div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Equivalent cURL Command</label>
+                <pre class="code" id="curlPreview"></pre>
+              </div>
+              <div class="form-group">
+                <label>API Response</label>
+                <pre class="code" id="testerResponse">// Click "Send Request" to inspect response...</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== EVENT MONITOR PAGE ==================== -->
+      <section class="page" id="page-events">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Real-Time Event Monitor</div>
+            <div class="page-desc">Live WebSocket stream from <span class="mono">/ws?session=*</span> mirroring WAHA webhook payloads.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="eventFilterSession" class="input" style="width:160px;" onchange="renderEvents()">
+              <option value="*">All Sessions</option>
+            </select>
+            <button class="btn" id="pauseEventsBtn" onclick="togglePauseEvents()">Pause</button>
+            <button class="btn btn-danger" onclick="clearEvents()">Clear</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-body">
+            <div class="event-list" id="eventList">
+              <div class="empty">Waiting for live WhatsApp events...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== WEBHOOK LOGS PAGE ==================== -->
+      <section class="page" id="page-webhooks">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Webhook Delivery Logs</div>
+            <div class="page-desc">Inspect recent outbound webhook deliveries, HTTP statuses, retry attempts, and latency.</div>
+          </div>
+          <button class="btn" onclick="loadWebhookLogs()">&#8635; Refresh Logs</button>
+        </div>
+
+        <div class="card">
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Session</th>
+                  <th>Event</th>
+                  <th>Target URL</th>
+                  <th>Status</th>
+                  <th>Attempt</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="webhookLogsBody">
+                <tr><td colspan="7" class="empty">Loading webhook logs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHATS & GROUPS EXPLORER ==================== -->
+      <section class="page" id="page-explorer">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Chats &amp; Groups Explorer</div>
+            <div class="page-desc">Inspect cached chats, message history, and joined WhatsApp groups per session.</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <select id="explorerSession" class="input" style="width:180px;" onchange="loadExplorer()"></select>
+            <button class="btn" onclick="loadExplorer()">&#8635; Load</button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Recent Chats</div></div>
+            <div class="card-body" id="chatsListBox"><div class="empty">Select a session to load chats.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Joined Groups</div></div>
+            <div class="card-body" id="groupsListBox"><div class="empty">Select a working session to load groups.</div></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: CREATE / EDIT SESSION ==================== -->
+  <div class="modal-backdrop" id="sessionModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="sessionModalTitle">Start New Session</strong>
+        <button class="btn btn-sm" onclick="closeModal('sessionModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="sessionEditMode" value="create" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Session Name</label>
+            <input id="sessName" class="input mono" placeholder="default" value="default" />
+          </div>
+          <div class="form-group" id="startNowWrap">
+            <label>Start Immediately</label>
+            <select id="sessStartNow" class="input">
+              <option value="true" selected>Yes — Start &amp; connect now</option>
+              <option value="false">No — Create in STOPPED state</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Ignore Incoming Events From</label>
+          <div class="checkbox-grid">
+            <label class="chip-check"><input type="checkbox" id="ignStatus" /> Status / Stories</label>
+            <label class="chip-check"><input type="checkbox" id="ignGroups" /> Groups</label>
+            <label class="chip-check"><input type="checkbox" id="ignChannels" /> Channels</label>
+            <label class="chip-check"><input type="checkbox" id="ignBroadcast" /> Broadcast</label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Proxy Server (Optional, e.g. http://host:port or socks5://host:port)</label>
+          <input id="sessProxy" class="input mono" placeholder="Optional proxy URL" />
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <label style="margin:0;">Webhooks</label>
+            <button type="button" class="btn btn-sm" onclick="addWebhookRow()">+ Add Webhook</button>
+          </div>
+          <div id="webhooksContainer"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Metadata (JSON)</label>
+          <textarea id="sessMetadata" placeholder='{"user.id": "123"}'>{}</textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('sessionModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitSessionModal()">Save Session</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: QR & PAIRING CODE ==================== -->
+  <div class="modal-backdrop" id="qrModal">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-head">
+        <strong>Login Session: <span id="qrSessionTitle" class="mono"></span></strong>
+        <button class="btn btn-sm" onclick="closeQRModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabQRBtn" onclick="switchAuthTab('qr')">Scan QR Code</button>
+          <button class="tab-btn" id="tabCodeBtn" onclick="switchAuthTab('code')">Link with Phone Number</button>
+        </div>
+
+        <div id="authTabQR">
+          <div class="qr-stage" id="qrStage">
+            <span style="color:#475569;font-size:13px;">Loading QR code...</span>
+          </div>
+          <p style="text-align:center;font-size:12.5px;color:var(--muted);">
+            Open WhatsApp &rarr; Linked Devices &rarr; Link a Device &rarr; Scan QR.<br/>
+            Refreshes automatically every 2 seconds.
+          </p>
+        </div>
+
+        <div id="authTabCode" style="display:none;">
+          <div class="form-group">
+            <label>Phone Number (with country code, no +)</label>
+            <input id="pairPhoneInput" class="input mono" placeholder="6281234567890" />
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="requestPairCode()">Generate Pairing Code</button>
+          <div id="pairCodeResult" style="display:none;">
+            <div class="pair-code" id="pairCodeValue"></div>
+            <p style="text-align:center;font-size:12px;color:var(--muted);margin-top:8px;">
+              Open WhatsApp &rarr; Linked Devices &rarr; Link with phone number instead &rarr; Enter this code.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    const ALL_EVENTS = [
+      '*', 'session.status', 'message', 'message.any', 'message.ack',
+      'message.reaction', 'message.revoked', 'message.edited',
+      'presence.update', 'group.v2.join', 'group.v2.update', 'group.v2.participants',
+      'call.received', 'call.rejected', 'poll.vote'
+    ];
+
+    let sessions = [];
+    let liveEvents = [];
+    let eventsPaused = false;
+    let ws = null;
+    let qrPollTimer = null;
+    let qrCurrentSession = null;
+
+    // --- API Key ---
+    function getApiKey() { return localStorage.getItem('waha_api_key') || ''; }
+    function saveApiKey() {
+      const val = document.getElementById('apiKeyInput').value.trim();
+      localStorage.setItem('waha_api_key', val);
+      toast('API key saved');
+      connectWS();
+      loadAll();
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const headers = Object.assign({ 'Accept': 'application/json' }, opts.headers || {});
+      const key = getApiKey();
+      if (key) headers['X-Api-Key'] = key;
+      if (opts.body && typeof opts.body === 'object' && !(opts.body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(opts.body);
+      }
+      const res = await fetch(path, { ...opts, headers });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) {
+        const msg = (data && data.message) ? data.message : (`HTTP ${res.status}`);
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function toast(msg, isErr = false) {
+      const el = document.createElement('div');
+      el.className = 'toast' + (isErr ? ' err' : '');
+      el.textContent = msg;
+      document.getElementById('toastWrap').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function switchPage(id, btn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('page-' + id).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (id === 'webhooks') loadWebhookLogs();
+      if (id === 'explorer') loadExplorer();
+    }
+
+    // --- Server Info ---
+    async function loadServerInfo() {
+      try {
+        const [ver, st] = await Promise.all([
+          apiFetch('/api/server/version'),
+          apiFetch('/api/server/status')
+        ]);
+        document.getElementById('srvVersion').textContent = ver.version;
+        document.getElementById('srvEngine').textContent = ver.engine;
+        document.getElementById('engineBadge').textContent = `${ver.engine} / ${ver.tier}`;
+        document.getElementById('srvWorker').textContent = st.worker?.id || '-';
+        const sec = Math.floor((st.uptime || 0) / 1000);
+        const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+        document.getElementById('srvUptime').textContent = `${h}h ${m}m ${s}s`;
+      } catch {}
+    }
+
+    // --- Sessions ---
+    async function loadSessions() {
+      try {
+        sessions = await apiFetch('/api/sessions?all=true') || [];
+        renderSessions();
+        populateSessionSelects();
+      } catch (e) {
+        document.getElementById('sessionsTableBody').innerHTML =
+          `<tr><td colspan="5" class="empty" style="color:#f87171;">Error loading sessions: ${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    function statusBadge(st) {
+      switch (st) {
+        case 'WORKING':      return `<span class="pill pill-green"><span class="dot dot-pulse"></span>WORKING</span>`;
+        case 'SCAN_QR_CODE': return `<span class="pill pill-amber"><span class="dot dot-pulse"></span>SCAN_QR_CODE</span>`;
+        case 'STARTING':     return `<span class="pill pill-blue"><span class="dot dot-pulse"></span>STARTING</span>`;
+        case 'FAILED':       return `<span class="pill pill-red"><span class="dot"></span>FAILED</span>`;
+        default:             return `<span class="pill pill-muted"><span class="dot"></span>${esc(st)}</span>`;
+      }
+    }
+
+    function renderSessions() {
+      const total = sessions.length;
+      const working = sessions.filter(s => s.status === 'WORKING').length;
+      const qr = sessions.filter(s => s.status === 'SCAN_QR_CODE').length;
+      const stopped = sessions.filter(s => s.status === 'STOPPED' || s.status === 'FAILED').length;
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiWorking').textContent = working;
+      document.getElementById('kpiQR').textContent = qr;
+      document.getElementById('kpiStopped').textContent = stopped;
+
+      const tbody = document.getElementById('sessionsTableBody');
+      if (!sessions.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty">No sessions yet. Click <strong>+ Start New Session</strong> to create your first WhatsApp session.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sessions.map(s => {
+        const meHTML = s.me
+          ? `<div><strong>${esc(s.me.pushName || 'Connected')}</strong></div><div class="mono" style="color:var(--muted)">${esc(s.me.id)}</div>`
+          : `<span style="color:var(--muted)">Not linked</span>`;
+        const hookCount = (s.config && s.config.webhooks) ? s.config.webhooks.length : 0;
+        const hookHTML = hookCount > 0
+          ? `<span class="pill pill-blue">${hookCount} configured</span>`
+          : `<span style="color:var(--muted)">None</span>`;
+
+        return `<tr>
+          <td><strong class="mono" style="font-size:14px;">${esc(s.name)}</strong></td>
+          <td>${statusBadge(s.status)}</td>
+          <td>${meHTML}</td>
+          <td>${hookHTML}</td>
+          <td>
+            <div class="actions-row">
+              ${s.status === 'SCAN_QR_CODE' ? `<button class="btn btn-sm btn-amber" onclick="openQRModal('${escAttr(s.name)}')">&#128247; Scan QR</button>` : ''}
+              ${s.status === 'STOPPED' || s.status === 'FAILED'
+                ? `<button class="btn btn-sm btn-primary" onclick="sessionAction('${escAttr(s.name)}','start')">&#9654; Start</button>`
+                : `<button class="btn btn-sm" onclick="sessionAction('${escAttr(s.name)}','restart')">&#8635; Restart</button>
+                   <button class="btn btn-sm" onclick="sessionAction('${escAttr(s.name)}','stop')">&#9632; Stop</button>`}
+              ${s.status === 'WORKING' ? `<button class="btn btn-sm btn-amber" onclick="sessionAction('${escAttr(s.name)}','logout')">Logout</button>` : ''}
+              <button class="btn btn-sm" onclick="openEditSession('${escAttr(s.name)}')">&#9881; Config</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteSession('${escAttr(s.name)}')">Delete</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function populateSessionSelects() {
+      const names = sessions.map(s => s.name);
+      const testSel = document.getElementById('testSession');
+      const expSel = document.getElementById('explorerSession');
+      const evSel = document.getElementById('eventFilterSession');
+      const curTest = testSel.value, curExp = expSel.value, curEv = evSel.value;
+
+      const opts = names.length ? names.map(n => `<option value="${escAttr(n)}">${esc(n)}</option>`).join('') : `<option value="default">default</option>`;
+      testSel.innerHTML = opts;
+      expSel.innerHTML = opts;
+      evSel.innerHTML = `<option value="*">All Sessions</option>` + names.map(n => `<option value="${escAttr(n)}">${esc(n)}</option>`).join('');
+
+      if (names.includes(curTest)) testSel.value = curTest;
+      if (names.includes(curExp)) expSel.value = curExp;
+      if (curEv) evSel.value = curEv;
+      updateCurlPreview();
+    }
+
+    async function sessionAction(name, action) {
+      try {
+        await apiFetch(`/api/sessions/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
+        toast(`Session "${name}": ${action} triggered`);
+        await loadSessions();
+        if (action === 'start' || action === 'restart') {
+          setTimeout(() => {
+            loadSessions().then(() => {
+              const s = sessions.find(x => x.name === name);
+              if (s && s.status === 'SCAN_QR_CODE') openQRModal(name);
+            });
+          }, 1200);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function deleteSession(name) {
+      if (!confirm(`Delete session "${name}" and remove all its credentials?`)) return;
+      try {
+        await apiFetch(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' });
+        toast(`Session "${name}" deleted`);
+        loadSessions();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // --- Session Create / Edit Modal ---
+    function openSessionModal() {
+      document.getElementById('sessionEditMode').value = 'create';
+      document.getElementById('sessionModalTitle').textContent = 'Start New Session';
+      document.getElementById('sessName').value = sessions.some(s => s.name === 'default') ? '' : 'default';
+      document.getElementById('sessName').disabled = false;
+      document.getElementById('startNowWrap').style.display = 'flex';
+      document.getElementById('ignStatus').checked = false;
+      document.getElementById('ignGroups').checked = false;
+      document.getElementById('ignChannels').checked = false;
+      document.getElementById('ignBroadcast').checked = false;
+      document.getElementById('sessProxy').value = '';
+      document.getElementById('sessMetadata').value = '{}';
+      document.getElementById('webhooksContainer').innerHTML = '';
+      document.getElementById('sessionModal').classList.add('open');
+    }
+
+    function openEditSession(name) {
+      const s = sessions.find(x => x.name === name);
+      if (!s) return;
+      const cfg = s.config || {};
+      document.getElementById('sessionEditMode').value = 'edit';
+      document.getElementById('sessionModalTitle').textContent = `Edit Session: ${name}`;
+      document.getElementById('sessName').value = name;
+      document.getElementById('sessName').disabled = true;
+      document.getElementById('startNowWrap').style.display = 'none';
+      document.getElementById('ignStatus').checked = !!(cfg.ignore && cfg.ignore.status);
+      document.getElementById('ignGroups').checked = !!(cfg.ignore && cfg.ignore.groups);
+      document.getElementById('ignChannels').checked = !!(cfg.ignore && cfg.ignore.channels);
+      document.getElementById('ignBroadcast').checked = !!(cfg.ignore && cfg.ignore.broadcast);
+      document.getElementById('sessProxy').value = (cfg.proxy && cfg.proxy.server) || '';
+      document.getElementById('sessMetadata').value = JSON.stringify(cfg.metadata || {}, null, 2);
+      document.getElementById('webhooksContainer').innerHTML = '';
+      (cfg.webhooks || []).forEach(wh => addWebhookRow(wh));
+      document.getElementById('sessionModal').classList.add('open');
+    }
+
+    function addWebhookRow(wh = null) {
+      const wrap = document.getElementById('webhooksContainer');
+      const div = document.createElement('div');
+      div.className = 'webhook-row';
+      const selected = new Set((wh && wh.events) || ['message', 'session.status']);
+      div.innerHTML = `
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <input class="input mono wh-url" placeholder="https://your-server.com/webhook" value="${escAttr((wh && wh.url) || '')}" />
+          <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.webhook-row').remove()">Remove</button>
+        </div>
+        <div class="form-grid" style="margin-bottom:8px;">
+          <input class="input mono wh-hmac" placeholder="HMAC-SHA512 Secret Key (optional)" value="${escAttr((wh && wh.hmac && wh.hmac.key) || '')}" />
+          <select class="input wh-policy">
+            <option value="exponential" ${(!wh?.retries?.policy || wh.retries.policy === 'exponential') ? 'selected' : ''}>Retry: Exponential (3x)</option>
+            <option value="linear" ${(wh?.retries?.policy === 'linear') ? 'selected' : ''}>Retry: Linear (3x)</option>
+            <option value="constant" ${(wh?.retries?.policy === 'constant') ? 'selected' : ''}>Retry: Constant (3x)</option>
+          </select>
+        </div>
+        <div class="checkbox-grid">
+          ${ALL_EVENTS.map(ev => `<label class="chip-check"><input type="checkbox" class="wh-ev" value="${ev}" ${selected.has(ev) ? 'checked' : ''} /> ${ev}</label>`).join('')}
+        </div>
+      `;
+      wrap.appendChild(div);
+    }
+
+    async function submitSessionModal() {
+      const mode = document.getElementById('sessionEditMode').value;
+      const name = document.getElementById('sessName').value.trim() || 'default';
+      let metadata = {};
+      try {
+        const raw = document.getElementById('sessMetadata').value.trim();
+        if (raw) metadata = JSON.parse(raw);
+      } catch {
+        toast('Metadata must be valid JSON', true);
+        return;
+      }
+
+      const webhooks = [];
+      document.querySelectorAll('#webhooksContainer .webhook-row').forEach(row => {
+        const url = row.querySelector('.wh-url').value.trim();
+        if (!url) return;
+        const events = Array.from(row.querySelectorAll('.wh-ev:checked')).map(c => c.value);
+        const hmacKey = row.querySelector('.wh-hmac').value.trim();
+        const policy = row.querySelector('.wh-policy').value;
+        const hook = { url, events: events.length ? events : ['message'], retries: { attempts: 3, delaySeconds: 2, policy } };
+        if (hmacKey) hook.hmac = { key: hmacKey };
+        webhooks.push(hook);
+      });
+
+      const config = {
+        metadata,
+        webhooks,
+        ignore: {
+          status: document.getElementById('ignStatus').checked,
+          groups: document.getElementById('ignGroups').checked,
+          channels: document.getElementById('ignChannels').checked,
+          broadcast: document.getElementById('ignBroadcast').checked
+        }
+      };
+      const proxy = document.getElementById('sessProxy').value.trim();
+      if (proxy) config.proxy = { server: proxy };
+
+      try {
+        if (mode === 'create') {
+          const start = document.getElementById('sessStartNow').value === 'true';
+          await apiFetch('/api/sessions', { method: 'POST', body: { name, start, config } });
+          toast(`Session "${name}" created`);
+          closeModal('sessionModal');
+          await loadSessions();
+          if (start) {
+            setTimeout(() => {
+              loadSessions().then(() => {
+                const s = sessions.find(x => x.name === name);
+                if (s && s.status === 'SCAN_QR_CODE') openQRModal(name);
+              });
+            }, 1300);
+          }
+        } else {
+          await apiFetch(`/api/sessions/${encodeURIComponent(name)}`, { method: 'PUT', body: { config } });
+          toast(`Session "${name}" updated`);
+          closeModal('sessionModal');
+          await loadSessions();
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    // --- QR & Pairing Code Modal ---
+    function openQRModal(name) {
+      qrCurrentSession = name;
+      document.getElementById('qrSessionTitle').textContent = name;
+      document.getElementById('pairCodeResult').style.display = 'none';
+      switchAuthTab('qr');
+      document.getElementById('qrModal').classList.add('open');
+      fetchQR();
+      clearInterval(qrPollTimer);
+      qrPollTimer = setInterval(fetchQR, 2500);
+    }
+
+    function closeQRModal() {
+      clearInterval(qrPollTimer);
+      qrPollTimer = null;
+      qrCurrentSession = null;
+      closeModal('qrModal');
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById('tabQRBtn').classList.toggle('active', tab === 'qr');
+      document.getElementById('tabCodeBtn').classList.toggle('active', tab === 'code');
+      document.getElementById('authTabQR').style.display = tab === 'qr' ? 'block' : 'none';
+      document.getElementById('authTabCode').style.display = tab === 'code' ? 'block' : 'none';
+    }
+
+    async function fetchQR() {
+      if (!qrCurrentSession) return;
+      try {
+        const res = await apiFetch(`/api/${encodeURIComponent(qrCurrentSession)}/auth/qr?format=image`);
+        if (res && res.data) {
+          document.getElementById('qrStage').innerHTML = `<img src="data:${res.mimetype};base64,${res.data}" alt="WhatsApp QR Code" />`;
+        }
+      } catch (e) {
+        // Check if already WORKING
+        const sess = await apiFetch(`/api/sessions/${encodeURIComponent(qrCurrentSession)}`).catch(() => null);
+        if (sess && sess.status === 'WORKING') {
+          toast(`Session "${qrCurrentSession}" connected!`);
+          closeQRModal();
+          loadSessions();
+        } else {
+          document.getElementById('qrStage').innerHTML = `<span style="color:#475569;font-size:12.5px;text-align:center;">${esc(e.message)}</span>`;
+        }
+      }
+    }
+
+    async function requestPairCode() {
+      const phone = document.getElementById('pairPhoneInput').value.trim();
+      if (!phone) return toast('Enter phone number first', true);
+      try {
+        const res = await apiFetch(`/api/${encodeURIComponent(qrCurrentSession)}/auth/request-code`, {
+          method: 'POST',
+          body: { phoneNumber: phone }
+        });
+        document.getElementById('pairCodeValue').textContent = res.code;
+        document.getElementById('pairCodeResult').style.display = 'block';
+        toast('Pairing code generated!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // --- Message Tester ---
+    function renderTesterFields() {
+      const act = document.getElementById('testAction').value;
+      const box = document.getElementById('testerDynamicFields');
+      if (act === 'sendText') {
+        box.innerHTML = `<div class="form-group"><label>Message Text</label><textarea id="tfText" oninput="updateCurlPreview()">Halo dari WAHA-Go! 🚀</textarea></div>`;
+      } else if (act === 'sendImage' || act === 'sendFile' || act === 'sendVideo') {
+        const defUrl = act === 'sendImage' ? 'https://picsum.photos/600/400.jpg' : 'https://example.com/file.pdf';
+        box.innerHTML = `
+          <div class="form-group"><label>File URL</label><input id="tfUrl" class="input mono" value="${defUrl}" oninput="updateCurlPreview()" /></div>
+          <div class="form-group"><label>Filename</label><input id="tfFilename" class="input mono" value="${act === 'sendImage' ? 'photo.jpg' : 'document.pdf'}" oninput="updateCurlPreview()" /></div>
+          <div class="form-group"><label>Caption</label><input id="tfCaption" class="input" value="Sent via WAHA-Go" oninput="updateCurlPreview()" /></div>
+        `;
+      } else if (act === 'sendLocation') {
+        box.innerHTML = `
+          <div class="form-grid">
+            <div class="form-group"><label>Latitude</label><input id="tfLat" class="input mono" value="-6.2088" oninput="updateCurlPreview()" /></div>
+            <div class="form-group"><label>Longitude</label><input id="tfLng" class="input mono" value="106.8456" oninput="updateCurlPreview()" /></div>
+          </div>
+          <div class="form-group"><label>Title</label><input id="tfTitle" class="input" value="Jakarta, Indonesia" oninput="updateCurlPreview()" /></div>
+        `;
+      } else if (act === 'sendPoll') {
+        box.innerHTML = `
+          <div class="form-group"><label>Poll Question</label><input id="tfPollName" class="input" value="Pilih bahasa backend favorit?" oninput="updateCurlPreview()" /></div>
+          <div class="form-group"><label>Options (one per line)</label><textarea id="tfPollOpts" oninput="updateCurlPreview()">Go\nTypeScript\nRust</textarea></div>
+        `;
+      } else if (act === 'checkExists') {
+        box.innerHTML = `<p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Checks whether the phone number above is registered on WhatsApp.</p>`;
+      }
+      updateCurlPreview();
+    }
+
+    function buildTesterRequest() {
+      const session = document.getElementById('testSession').value || 'default';
+      const act = document.getElementById('testAction').value;
+      const chatId = document.getElementById('testChatId').value.trim() || '6281234567890@c.us';
+      if (act === 'checkExists') {
+        const phone = chatId.replace(/@.*/, '');
+        return { method: 'GET', path: `/api/contacts/check-exists?session=${encodeURIComponent(session)}&phone=${encodeURIComponent(phone)}`, body: null };
+      }
+      if (act === 'sendText') {
+        return { method: 'POST', path: '/api/sendText', body: { session, chatId, text: document.getElementById('tfText')?.value || '' } };
+      }
+      if (act === 'sendImage' || act === 'sendFile' || act === 'sendVideo') {
+        return {
+          method: 'POST', path: `/api/${act}`,
+          body: {
+            session, chatId,
+            caption: document.getElementById('tfCaption')?.value || '',
+            file: { url: document.getElementById('tfUrl')?.value || '', filename: document.getElementById('tfFilename')?.value || '' }
+          }
+        };
+      }
+      if (act === 'sendLocation') {
+        return {
+          method: 'POST', path: '/api/sendLocation',
+          body: {
+            session, chatId,
+            latitude: parseFloat(document.getElementById('tfLat')?.value || '0'),
+            longitude: parseFloat(document.getElementById('tfLng')?.value || '0'),
+            title: document.getElementById('tfTitle')?.value || ''
+          }
+        };
+      }
+      if (act === 'sendPoll') {
+        const options = (document.getElementById('tfPollOpts')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+        return {
+          method: 'POST', path: '/api/sendPoll',
+          body: { session, chatId, poll: { name: document.getElementById('tfPollName')?.value || '', options, multipleAnswers: false } }
+        };
+      }
+      return { method: 'POST', path: '/api/sendText', body: {} };
+    }
+
+    function updateCurlPreview() {
+      const req = buildTesterRequest();
+      const base = window.location.origin;
+      const key = getApiKey();
+      const keyHeader = key ? ` \\\n  -H "X-Api-Key: ${key}"` : '';
+      let cmd = `curl -X ${req.method} "${base}${req.path}"${keyHeader}`;
+      if (req.body) {
+        cmd += ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(req.body, null, 2)}'`;
+      }
+      document.getElementById('curlPreview').textContent = cmd;
+    }
+
+    function copyCurl() {
+      navigator.clipboard.writeText(document.getElementById('curlPreview').textContent);
+      toast('cURL copied to clipboard');
+    }
+
+    async function executeTester() {
+      const req = buildTesterRequest();
+      const out = document.getElementById('testerResponse');
+      out.textContent = 'Sending...';
+      try {
+        const res = await apiFetch(req.path, { method: req.method, body: req.body });
+        out.textContent = JSON.stringify(res, null, 2);
+        toast('Request succeeded!');
+      } catch (e) {
+        out.textContent = JSON.stringify({ error: e.message }, null, 2);
+        toast(e.message, true);
+      }
+    }
+
+    // --- Real-Time WebSocket ---
+    function connectWS() {
+      if (ws) { try { ws.close(); } catch {} }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const key = getApiKey();
+      const qs = key ? `?session=*&api_key=${encodeURIComponent(key)}` : '?session=*';
+      ws = new WebSocket(`${proto}//${location.host}/ws${qs}`);
+
+      const badge = document.getElementById('wsBadge');
+      ws.onopen = () => {
+        badge.className = 'pill pill-green';
+        badge.innerHTML = `<span class="dot dot-pulse"></span> WS Live`;
+      };
+      ws.onclose = () => {
+        badge.className = 'pill pill-red';
+        badge.innerHTML = `<span class="dot"></span> WS Disconnected`;
+        setTimeout(connectWS, 3000);
+      };
+      ws.onmessage = (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch { return; }
+        if (data.event === 'session.status') {
+          loadSessions();
+          if (qrCurrentSession && data.session === qrCurrentSession && data.payload?.status === 'WORKING') {
+            toast(`Session "${qrCurrentSession}" is now WORKING!`);
+            closeQRModal();
+          }
+        }
+        if (!eventsPaused) {
+          liveEvents.unshift(data);
+          if (liveEvents.length > 150) liveEvents.pop();
+          renderEvents();
+        }
+      };
+    }
+
+    function togglePauseEvents() {
+      eventsPaused = !eventsPaused;
+      document.getElementById('pauseEventsBtn').textContent = eventsPaused ? 'Resume' : 'Pause';
+    }
+
+    function clearEvents() {
+      liveEvents = [];
+      renderEvents();
+    }
+
+    function renderEvents() {
+      const filter = document.getElementById('eventFilterSession').value;
+      const list = liveEvents.filter(e => filter === '*' || e.session === filter);
+      const box = document.getElementById('eventList');
+      if (!list.length) {
+        box.innerHTML = `<div class="empty">Waiting for live WhatsApp events...</div>`;
+        return;
+      }
+      box.innerHTML = list.map((e, idx) => `
+        <div class="event-item" id="ev-${idx}">
+          <div class="event-head" onclick="this.parentElement.classList.toggle('open')">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="pill pill-green">${esc(e.event)}</span>
+              <strong class="mono">${esc(e.session)}</strong>
+              <span style="color:var(--muted);font-size:12px;">${esc(e.payload?.body || e.payload?.status || e.payload?.id || '')}</span>
+            </div>
+            <span class="mono" style="color:var(--muted);font-size:11.5px;">${new Date(e.timestamp).toLocaleTimeString()}</span>
+          </div>
+          <div class="event-body"><pre class="code">${esc(JSON.stringify(e, null, 2))}</pre></div>
+        </div>
+      `).join('');
+    }
+
+    // --- Webhook Logs ---
+    async function loadWebhookLogs() {
+      const tbody = document.getElementById('webhookLogsBody');
+      try {
+        const logs = await apiFetch('/api/server/webhooks/logs?limit=80') || [];
+        if (!logs.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="empty">No webhook deliveries logged yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = logs.map(l => `
+          <tr>
+            <td class="mono">${new Date(l.timestamp).toLocaleString()}</td>
+            <td class="mono">${esc(l.session)}</td>
+            <td><span class="pill pill-blue">${esc(l.event)}</span></td>
+            <td class="mono" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;">${esc(l.url)}</td>
+            <td>${l.success
+              ? `<span class="pill pill-green">${l.statusCode} OK</span>`
+              : `<span class="pill pill-red">${l.statusCode || 'ERR'} ${esc(l.error)}</span>`}</td>
+            <td class="mono">#${l.attempt}</td>
+            <td class="mono">${l.durationMs}ms</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty" style="color:#f87171;">${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    // --- Chats & Groups Explorer ---
+    async function loadExplorer() {
+      const sess = document.getElementById('explorerSession').value;
+      if (!sess) return;
+      const chatsBox = document.getElementById('chatsListBox');
+      const groupsBox = document.getElementById('groupsListBox');
+      chatsBox.innerHTML = `<div class="empty">Loading chats...</div>`;
+      groupsBox.innerHTML = `<div class="empty">Loading groups...</div>`;
+
+      try {
+        const chats = await apiFetch(`/api/${encodeURIComponent(sess)}/chats?limit=30`) || [];
+        if (!chats.length) {
+          chatsBox.innerHTML = `<div class="empty">No cached chats yet. Send or receive a message to populate chat history.</div>`;
+        } else {
+          chatsBox.innerHTML = chats.map(c => `
+            <div class="webhook-row" style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <strong>${esc(c.name || c.id)}</strong>
+                <div class="mono" style="color:var(--muted);font-size:11.5px;">${esc(c.id)}</div>
+                <div style="font-size:12.5px;color:#cbd5e1;margin-top:4px;">${esc(c.lastMessage?.body || '(media/no text)')}</div>
+              </div>
+              <button class="btn btn-sm" onclick="navigator.clipboard.writeText('${escAttr(c.id)}');toast('Chat ID copied')">Copy ID</button>
+            </div>
+          `).join('');
+        }
+      } catch (e) {
+        chatsBox.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+
+      try {
+        const groups = await apiFetch(`/api/${encodeURIComponent(sess)}/groups`) || [];
+        if (!groups.length) {
+          groupsBox.innerHTML = `<div class="empty">No joined groups found.</div>`;
+        } else {
+          groupsBox.innerHTML = groups.map(g => `
+            <div class="webhook-row" style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <strong>${esc(g.subject || 'Unnamed Group')}</strong>
+                <div class="mono" style="color:var(--muted);font-size:11.5px;">${esc(g.id)} &middot; ${(g.participants || []).length} members</div>
+              </div>
+              <button class="btn btn-sm" onclick="navigator.clipboard.writeText('${escAttr(g.id)}');toast('Group ID copied')">Copy ID</button>
+            </div>
+          `).join('');
+        }
+      } catch (e) {
+        groupsBox.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escAttr(s) { return esc(s).replace(/'/g, '&#39;'); }
+
+    function loadAll() {
+      loadServerInfo();
+      loadSessions();
+    }
+
+    // Boot
+    document.getElementById('apiKeyInput').value = getApiKey();
+    renderTesterFields();
+    loadAll();
+    connectWS();
+    setInterval(loadServerInfo, 15000);
+  </script>
+</body>
+</html>
